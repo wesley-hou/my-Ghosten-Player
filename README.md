@@ -201,3 +201,18 @@ Demo仅作展示用，部分功能受Web限制，并非完整版。Demo可能更
 本项目不提供任何的内容资源，若出现任何内容侵权行为皆与本项目开发人员无关
 
 在使用本程序之前，你应了解并承担相应的风险，包括但不限于账号被ban，下载限速等，与本程序无关
+
+---
+
+## 本 fork 的构建与装机（TV）
+
+```bash
+scripts/build_tv.sh                     # 默认 2.4.7 / 20408 / 预置源指向 Download/livetv/verified.m3u
+VERSION=2.4.8 BUILD_NUMBER=20409 scripts/build_tv.sh   # 覆盖版本号
+PLAYLIST_PATH=/sdcard/xxx.m3u scripts/build_tv.sh      # 覆盖预置直播源路径（编进 APK）
+```
+
+- 工具链：Flutter 3.32.8（`~/mydev/tools/flutter-3.32.8`）、JDK 17、Android SDK 35 + NDK 26.3
+- 签名：`android/key.properties` 与 keystore **不进仓库**，缺失会构建失败；换签名必须卸载重装
+- 装机：`adb uninstall com.ghosten.player && adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-tv-release.apk`（卸载会清空应用数据）
+- 首次启动会弹「所有文件访问」授权页，用于读取预置的本地直播源；授权后源会自动加入
