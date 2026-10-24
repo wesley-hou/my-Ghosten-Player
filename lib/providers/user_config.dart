@@ -51,6 +51,8 @@ class UserConfig extends ChangeNotifier {
       mpvVersion = prefs.getString('playerConfig.mpvVersion'),
       autoForceLandscape = prefs.getBool('playerConfig.autoForceLandscape') ?? false,
       displayScale = prefs.getDouble('system.displayScale') ?? 1,
+      lastLivePlaylistId = prefs.getInt('playerConfig.lastLivePlaylistId'),
+      lastLiveChannelId = prefs.getInt('playerConfig.lastLiveChannelId'),
       showPerformanceOverlay = false;
   final SharedPreferences prefs;
   SystemLanguage language;
@@ -66,6 +68,8 @@ class UserConfig extends ChangeNotifier {
   bool autoPip;
   double displayScale;
   bool showPerformanceOverlay;
+  int? lastLivePlaylistId;
+  int? lastLiveChannelId;
 
   static Future<UserConfig> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -139,6 +143,14 @@ class UserConfig extends ChangeNotifier {
       ScaledWidgetsFlutterBinding.instance.scaleFactor = (deviceSize) => max(1, deviceSize.width / 1140) * displayScale;
       prefs.setDouble('system.displayScale', displayScale);
     }
+  }
+
+  void setLastLiveChannel(int playlistId, int channelId) {
+    if (lastLivePlaylistId == playlistId && lastLiveChannelId == channelId) return;
+    lastLivePlaylistId = playlistId;
+    lastLiveChannelId = channelId;
+    prefs.setInt('playerConfig.lastLivePlaylistId', playlistId);
+    prefs.setInt('playerConfig.lastLiveChannelId', channelId);
   }
 
   void setShowPerformanceOverlay(bool showPerformanceOverlay) {

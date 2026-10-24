@@ -11,7 +11,9 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import 'const.dart';
 import 'l10n/app_localizations.dart';
+import 'models/models.dart';
 import 'pages_tv/home.dart';
+import 'pages_tv/player/live_player.dart';
 import 'pages_tv/settings/settings_update.dart';
 import 'providers/shortcut_tv.dart';
 import 'providers/user_config.dart';
@@ -33,8 +35,12 @@ void main() async {
     }
     final userConfig = await UserConfig.init();
     final shortcutTV = await ShortcutTV.init();
-    // 等首帧后再探测预置源，避免在 Activity 尚未就绪时触发权限页
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(ensureDefaultPlaylist()));
+    // 等首帧后再探测预置源，避免在 Activity 尚未就绪时触发权限页；
+    // 同时尝试直达上次播放的频道
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(ensureDefaultPlaylist());
+      unawaited(_resumeLastLiveChannel(userConfig));
+    });
     Provider.debugCheckInvalidValueType = null;
     if (userConfig.shouldCheckUpdate()) {
       Future.microtask(() async {
@@ -55,6 +61,31 @@ void main() async {
     );
   } else {
     runApp(const UpdateToLatest());
+  }
+}
+
+/// 启动直达：上次看过直播就直接进播放页，失败则正常停在首页
+Future<void> _resumeLastLiveChannel(UserConfig config) async {
+  final playlistId = config.lastLivePlaylistId;
+  if (playlistId == null) return;
+  try {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final channels = await Api.playlistChannelsQueryById(playlistId);
+    if (channels.isEmpty) return;
+    final index = channels.indexWhere((item) => item.id == config.lastLiveChannelId);
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return;
+    await navigator.push(
+      MaterialPageRoute(
+        builder: (_) => LivePlayerPage(
+          playlist: channels.map(FromMedia.fromChannel).toList(),
+          index: index < 0 ? 0 : index,
+          playlistId: playlistId,
+        ),
+      ),
+    );
+  } catch (_) {
+    // 源被删或频道已不存在，就停在首页
   }
 }
 

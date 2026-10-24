@@ -21,10 +21,13 @@ import '../components/loading.dart';
 import '../components/setting.dart';
 
 class LivePlayerPage extends StatefulWidget {
-  const LivePlayerPage({super.key, required this.playlist, required this.index});
+  const LivePlayerPage({super.key, required this.playlist, required this.index, this.playlistId});
 
   final List<PlaylistItemDisplay<Channel>> playlist;
   final int index;
+
+  /// 用于记录「上次播放的频道」，启动直达时据此恢复
+  final int? playlistId;
 
   @override
   State<LivePlayerPage> createState() => _LivePlayerPageState();
@@ -41,6 +44,7 @@ class _LivePlayerPageState extends State<LivePlayerPage> {
 
   @override
   void initState() {
+    _controller.index.addListener(_rememberChannel);
     _subscription = _controlsStream.stream
         .switchMap((status) {
           switch (status) {
@@ -60,8 +64,18 @@ class _LivePlayerPageState extends State<LivePlayerPage> {
     super.initState();
   }
 
+  void _rememberChannel() {
+    final index = _controller.index.value;
+    final playlistId = widget.playlistId;
+    if (index == null || playlistId == null) return;
+    final item = widget.playlist.elementAtOrNull(index);
+    if (item == null || !mounted) return;
+    context.read<UserConfig>().setLastLiveChannel(playlistId, item.source.id);
+  }
+
   @override
   void dispose() {
+    _controller.index.removeListener(_rememberChannel);
     _isShowControls.dispose();
     _controller.dispose();
     _subscription?.cancel();

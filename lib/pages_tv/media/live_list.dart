@@ -231,7 +231,7 @@ class _ChannelListState extends State<_ChannelList> {
                     onTap:
                         () => navigateTo(
                           navigatorKey.currentContext!,
-                          LivePlayerPage(playlist: playlist.map(FromMedia.fromChannel).toList(), index: index),
+                          LivePlayerPage(playlist: playlist.map(FromMedia.fromChannel).toList(), index: index, playlistId: widget.playlistId),
                         ),
                   );
                 },
@@ -355,6 +355,7 @@ class _ChannelListGroupedState extends State<_ChannelListGrouped> {
                                     () => navigateTo(
                                       navigatorKey.currentContext!,
                                       LivePlayerPage(
+                                        playlistId: widget.playlistId,
                                         playlist: playlist.map(FromMedia.fromChannel).toList(),
                                         index: playlist.indexOf(item),
                                       ),
