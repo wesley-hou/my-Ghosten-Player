@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:api/api.dart';
@@ -16,6 +17,7 @@ import 'providers/shortcut_tv.dart';
 import 'providers/user_config.dart';
 import 'theme.dart';
 import 'utils/check_update.dart';
+import 'utils/default_playlist.dart';
 import 'utils/utils.dart';
 
 void main() async {
@@ -31,6 +33,8 @@ void main() async {
     }
     final userConfig = await UserConfig.init();
     final shortcutTV = await ShortcutTV.init();
+    // 等首帧后再探测预置源，避免在 Activity 尚未就绪时触发权限页
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(ensureDefaultPlaylist()));
     Provider.debugCheckInvalidValueType = null;
     if (userConfig.shouldCheckUpdate()) {
       Future.microtask(() async {
