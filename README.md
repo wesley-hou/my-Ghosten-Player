@@ -204,6 +204,24 @@ Demo仅作展示用，部分功能受Web限制，并非完整版。Demo可能更
 
 ---
 
+## 分支
+
+| 分支 | 用途 |
+|---|---|
+| `dev` | **上游镜像**，不含任何自定义提交；只做 `git fetch upstream && git branch -f dev upstream/dev` |
+| `tv-only` | **全部定制**：预置源自动加载、启动直达、构建脚本，以及裁掉手机端 UI 与非 Android 形态 |
+
+同步上游（按需挑选，不整体 rebase）：
+
+```bash
+git fetch upstream
+git log --oneline dev..upstream/dev        # 先看上游新增了什么
+git switch tv-only
+git cherry-pick -x <sha>                   # 只挑对自己有用的
+```
+
+删掉的 `lib/pages/**`、`lib/main.dart` 会让**触碰手机端代码的上游提交**无法 cherry-pick——这类提交对 TV 无意义，直接跳过即可。
+
 ## 本 fork 的构建与装机（TV）
 
 ```bash
