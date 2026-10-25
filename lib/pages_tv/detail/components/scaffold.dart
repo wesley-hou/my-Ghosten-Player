@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../components/async_image.dart';
-import '../../../pages/components/theme_builder.dart';
+import '../../../components/theme_builder.dart';
 import '../../utils/utils.dart';
 
 class DetailScaffold<T extends MediaBase> extends StatefulWidget {

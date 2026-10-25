@@ -8,8 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:shimmer/shimmer.dart';
 
 import '../../../components/async_image.dart';
+import '../../../components/theme_builder.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../pages/components/theme_builder.dart';
 import '../../../utils/utils.dart';
 import '../../components/filled_button.dart';
 

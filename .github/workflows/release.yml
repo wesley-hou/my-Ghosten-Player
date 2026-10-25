@@ -59,19 +59,6 @@ jobs:
           build_number=$(($MAJOR * 10000 + $MINOR * 100 + $PATCH))
           echo "BUILD_NUMBER=$build_number" >> $GITHUB_ENV
 
-      - name: Build Mobile apk
-        run: |
-          flutter build apk \
-          --split-per-abi \
-          --obfuscate \
-          --split-debug-info=./build/app/outputs/flutter-apk/ \
-          --target-platform=android-arm,android-arm64 \
-          --build-name=${{ env.VERSION }} \
-          --build-number=${{ env.BUILD_NUMBER }} \
-          --dart-define=BUILD_DATE=$(date "+%F") \
-          --dart-define=BUILD_VERSION=${{ env.VERSION }} \
-          --flavor=mobile
-
       - run: |
           sed -i '918a\rect = rect.inflate(96);' ${{ env.FLUTTER_ROOT }}/packages/flutter/lib/src/rendering/viewport.dart
 
@@ -89,11 +76,6 @@ jobs:
           --dart-define=BUILD_VERSION=${{ env.VERSION }} \
           --flavor=tv
 
-      - name: Rename Android APK
-        run: |
-          mv build/app/outputs/flutter-apk/app-arm64-v8a-mobile-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          mv build/app/outputs/flutter-apk/app-armeabi-v7a-mobile-release.apk build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
-
       - name: Push APK to Releases
         uses: softprops/action-gh-release@v2
         env:
@@ -103,7 +85,7 @@ jobs:
           draft: true
           generate_release_notes: true
           prerelease: false
-          files: build/app/outputs/flutter-apk/app-arm*-release.apk
+          files: build/app/outputs/flutter-apk/app-arm*-tv-release.apk
           append_body: true
           body: |
             ${{vars.RELEASE_NOTE_PREFIX}}

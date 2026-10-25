@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../pages/components/loading.dart';
 import 'error_message.dart';
+import 'loading.dart';
 
 class FutureBuilderHandler<T> extends StatelessWidget {
   const FutureBuilderHandler({

@@ -5,7 +5,7 @@ import '../../components/future_builder_handler.dart';
 import '../../components/gap.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/models.dart';
-import '../../pages/detail/utils/tmdb_uri.dart';
+import '../../utils/tmdb_uri.dart';
 import '../../utils/utils.dart';
 import '../components/icon_button.dart';
 import '../components/setting.dart';
