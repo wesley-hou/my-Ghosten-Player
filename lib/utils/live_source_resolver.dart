@@ -1,0 +1,94 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+
+/// 央视源站是一个「广告农场」：
+///   入口 `http://74.91.26.218:82/live/cctvNhd.m3u8` 会 301 到随机后端，
+///   路径 `/applive/*`（102、yss、mkt…）放的是保健品广告循环，
+///   只有 `/live/cctv*` 才是真实频道。
+/// 所以每次启动时把入口解析成真实后端的带 token 地址（token 与出口 IP 绑定，可用数小时）。
+const adFarmHosts = {'74.91.26.218'};
+
+/// 真实频道路径前缀；广告后端是 `/applive/`。
+const _acceptPathPrefix = '/live/';
+
+const _attempts = 10;
+const _perTryTimeout = Duration(seconds: 3);
+const _deadline = Duration(seconds: 30);
+
+/// 把 [sourcePath] 里的广告农场入口逐条解析，写到 [targetPath]。
+/// 未解析成功的条目保留原地址，不影响其余频道；返回解析成功条数。
+Future<int> resolveAdFarmSources({
+  required String sourcePath,
+  required String targetPath,
+}) async {
+  final src = File(sourcePath);
+  if (!src.existsSync()) return 0;
+
+  final lines = await src.readAsLines();
+  final pending = <int, String>{};
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    if (!line.startsWith('http')) continue;
+    final uri = Uri.tryParse(line);
+    if (uri != null && adFarmHosts.contains(uri.host)) pending[i] = line;
+  }
+  if (pending.isEmpty) {
+    if (sourcePath != targetPath) await File(targetPath).writeAsString('${lines.join('\n')}\n');
+    return 0;
+  }
+
+  final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 4)));
+  var resolved = 0;
+  await Future.wait(
+    pending.entries.map((entry) async {
+      final url = await _resolveOne(entry.value, dio).timeout(_deadline, onTimeout: () => null);
+      if (url != null) {
+        lines[entry.key] = url;
+        resolved++;
+      }
+    }),
+  );
+
+  await File(targetPath).writeAsString('${lines.join('\n')}\n');
+  return resolved;
+}
+
+Future<String?> _resolveOne(String url, Dio dio) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null) return null;
+
+  for (var attempt = 0; attempt < _attempts; attempt++) {
+    try {
+      final res = await dio.getUri<String>(
+        uri,
+        options: Options(
+          followRedirects: true,
+          maxRedirects: 5,
+          sendTimeout: _perTryTimeout,
+          receiveTimeout: _perTryTimeout,
+          validateStatus: (_) => true,
+          responseType: ResponseType.plain,
+        ),
+      );
+      final real = res.realUri;
+      if (real.path.startsWith(_acceptPathPrefix) && !real.path.contains('applive')) {
+        return real.toString();
+      }
+    } catch (_) {
+      // 单次失败继续重试：入口随机分配后端，多试几次即可命中真实频道。
+    }
+  }
+  return null;
+}
+
+/// 首次迁移：把原始列表另存为 `<path>.src.m3u`，之后每次启动都从它重新生成可用列表。
+Future<void> migrateRawPlaylist(String path) async {
+  final raw = File('$path.src.m3u');
+  final current = File(path);
+  if (raw.existsSync() || !current.existsSync()) return;
+  await current.copy(raw.path);
+}
+
+String rawPlaylistPath(String path) => '$path.src.m3u';

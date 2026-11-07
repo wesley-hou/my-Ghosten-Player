@@ -41,6 +41,7 @@ void main() async {
       unawaited(ensureDefaultPlaylist());
       unawaited(_resumeLastLiveChannel(userConfig));
     });
+    WidgetsBinding.instance.addObserver(_PlaylistRefreshOnResume());
     Provider.debugCheckInvalidValueType = null;
     if (userConfig.shouldCheckUpdate()) {
       Future.microtask(() async {
@@ -61,6 +62,16 @@ void main() async {
     );
   } else {
     runApp(const UpdateToLatest());
+  }
+}
+
+/// 回前台时刷新直播源（真实频道地址带 token，长时间挂后台后可能失效）
+class _PlaylistRefreshOnResume with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(refreshDefaultPlaylistIfStale());
+    }
   }
 }
 
