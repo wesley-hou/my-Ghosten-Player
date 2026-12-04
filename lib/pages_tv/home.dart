@@ -22,12 +22,39 @@ class TVHomePage extends StatefulWidget {
   State<TVHomePage> createState() => _HomeState();
 }
 
+/// 播放失败退回首页时，用它把 tab 切到「直播」，用户直接看到频道列表。
+/// -1 表示没有待处理的请求（避免重复赋同值时通知丢失）。
+final ValueNotifier<int> requestedHomeTab = ValueNotifier<int>(-1);
+
 class _HomeState extends State<TVHomePage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _navigatorKey = GlobalKey<NavigatorState>();
   int tabIndex = 0;
   bool reverse = false;
   bool confirmed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    requestedHomeTab.addListener(_onTabRequest);
+  }
+
+  @override
+  void dispose() {
+    requestedHomeTab.removeListener(_onTabRequest);
+    super.dispose();
+  }
+
+  void _onTabRequest() {
+    final index = requestedHomeTab.value;
+    if (index < 0) return;
+    requestedHomeTab.value = -1;
+    if (!mounted || index == tabIndex) return;
+    setState(() {
+      reverse = false;
+      tabIndex = index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

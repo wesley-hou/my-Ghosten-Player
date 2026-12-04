@@ -24,47 +24,66 @@ DateTime? _lastPreparedAt;
 
 /// 启动后确保预置直播源已加入：
 /// - 文件不存在 → 静默忽略；
-/// - 已存在同地址的源 → 什么都不做；
+/// - 已存在同地址的源 → 重新同步一次（本次启动刚把广告地址换成真实频道地址）；
 /// - 新增被拒（缺「所有文件访问」权限时 api 返回 40403）→ 拉起授权页，回前台后重试一次。
-Future<void> ensureDefaultPlaylist() async {
-  if (_playlistPath.isEmpty) return;
-  await _prepareLiveSource();
-  _lastPreparedAt = DateTime.now();
-  if (!_readable) return;
+/// 返回 true 表示播放列表已按最新解析结果同步完成，可以据此直达上次播放的频道。
+Future<bool> ensureDefaultPlaylist() async {
+  if (_playlistPath.isEmpty) return false;
+  final prepared = await _prepareLiveSource();
+  if (!_readable) return false;
 
   const url = 'driver://0$_playlistPath';
   try {
     final playlists = await Api.playlistQueryAll();
     final existing = playlists.where((item) => item.url == url).firstOrNull;
     if (existing != null) {
-      // 重新读一遍：本次启动刚把广告农场地址换成了真实频道地址
       await Api.playlistRefreshById(existing.id);
-      return;
+      _lastPreparedAt = prepared ? DateTime.now() : null;
+      return true;
     }
 
     await Api.playlistInsert(url, _playlistTitle);
     final created = (await Api.playlistQueryAll()).where((item) => item.url == url).firstOrNull;
-    if (created != null) {
-      await Api.playlistRefreshById(created.id);
-    }
+    if (created == null) return false;
+    await Api.playlistRefreshById(created.id);
+    _lastPreparedAt = prepared ? DateTime.now() : null;
+    return true;
   } catch (_) {
     // 文件在磁盘上可读、但应用文件驱动拒绝解析，通常就是缺「所有文件访问」权限
     _requestManagePermissionThenRetry();
+    return false;
   }
+}
+
+/// 强制重新解析并同步（播放失败时兜底用）。
+Future<bool> refreshLiveSourceNow() async {
+  _lastPreparedAt = null;
+  return ensureDefaultPlaylist();
 }
 
 /// 每次启动把原始列表（`*.src.m3u`）里的广告农场入口解析成真实频道地址，
 /// 写回 `*.m3u` 供应用加载；解析不到就保留原地址。
-Future<void> _prepareLiveSource() async {
-  try {
-    if (!File(_playlistPath).existsSync() && !File(rawPlaylistPath(_playlistPath)).existsSync()) return;
-    await migrateRawPlaylist(_playlistPath);
-    final raw = rawPlaylistPath(_playlistPath);
-    if (!File(raw).existsSync()) return;
-    await resolveAdFarmSources(sourcePath: raw, targetPath: _playlistPath);
-  } catch (_) {
-    // 权限缺失或写盘失败时沿用现有文件
+/// 返回 true 表示所有入口都解析成功（无入口也算成功）。
+///
+/// 电视刚开机时 Wi-Fi 可能还没连上，这里做几轮退避重试，
+/// 否则会把上一次的旧 token 当成新地址写回，播放时就 403。
+Future<bool> _prepareLiveSource() async {
+  for (var attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await Future<void>.delayed(Duration(seconds: attempt * 2));
+    try {
+      if (!File(_playlistPath).existsSync() && !File(rawPlaylistPath(_playlistPath)).existsSync()) {
+        return false;
+      }
+      await migrateRawPlaylist(_playlistPath);
+      final raw = rawPlaylistPath(_playlistPath);
+      if (!File(raw).existsSync()) return false;
+      final result = await resolveAdFarmSources(sourcePath: raw, targetPath: _playlistPath);
+      if (result.total == 0 || result.resolved == result.total) return true;
+    } catch (_) {
+      // 权限缺失或写盘失败时沿用现有文件
+    }
   }
+  return false;
 }
 
 /// 真实频道地址带 token（与出口 IP 绑定），长时间挂后台后可能失效；

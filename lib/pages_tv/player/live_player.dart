@@ -16,9 +16,11 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/shortcut_tv.dart';
 import '../../providers/user_config.dart';
 import '../../theme.dart';
+import '../../utils/default_playlist.dart';
 import '../../utils/utils.dart';
 import '../components/loading.dart';
 import '../components/setting.dart';
+import '../home.dart' show requestedHomeTab;
 
 class LivePlayerPage extends StatefulWidget {
   const LivePlayerPage({super.key, required this.playlist, required this.index, this.playlistId});
@@ -42,9 +44,17 @@ class _LivePlayerPageState extends State<LivePlayerPage> {
   ScrollController _scrollController = ScrollController();
   StreamSubscription<bool>? _subscription;
 
+  /// 播放失败时先尝试一次「重新解析地址再播」，仍失败就退回频道列表，避免停在黑屏
+  bool _recovering = false;
+  bool _triedRecover = false;
+  bool _leaving = false;
+
   @override
   void initState() {
+    _controller.status.addListener(_onPlayerStatus);
+    _controller.fatalError.addListener(_onFatalError);
     _controller.index.addListener(_rememberChannel);
+    _controller.index.addListener(_resetRecoverState);
     _subscription = _controlsStream.stream
         .switchMap((status) {
           switch (status) {
@@ -73,9 +83,79 @@ class _LivePlayerPageState extends State<LivePlayerPage> {
     context.read<UserConfig>().setLastLiveChannel(playlistId, item.source.id);
   }
 
+  void _onPlayerStatus() {
+    if (_leaving) return;
+    if (_controller.status.value != PlayerStatus.error) return;
+    unawaited(_handlePlaybackError());
+  }
+
+  void _onFatalError() {
+    if (_leaving || _controller.fatalError.value == null) return;
+    _leaveToChannelList();
+  }
+
+  /// 换台后重新给一次恢复机会
+  void _resetRecoverState() {
+    _triedRecover = false;
+  }
+
+  Future<void> _handlePlaybackError() async {
+    if (!mounted || _recovering || _leaving) return;
+    _recovering = true;
+    try {
+      if (!_triedRecover) {
+        _triedRecover = true;
+        await _retryWithFreshUrl();
+        // 给重新起播留出缓冲；仍然没播起来就退回列表
+        await Future<void>.delayed(const Duration(seconds: 8));
+        if (!mounted || _leaving) return;
+        final status = _controller.status.value;
+        if (status == PlayerStatus.playing || status == PlayerStatus.buffering) return;
+      }
+      _leaveToChannelList();
+    } finally {
+      _recovering = false;
+    }
+  }
+
+  /// 用最新解析出的地址重试一次：token 过期时这里能直接救回来
+  Future<void> _retryWithFreshUrl() async {
+    try {
+      final playlistId = widget.playlistId;
+      final index = _controller.index.value;
+      if (playlistId != null) {
+        await refreshLiveSourceNow();
+        final channels = await Api.playlistChannelsQueryById(playlistId);
+        final current = _controller.currentItem;
+        final fresh = channels.firstWhereOrNull((item) => item.id == current?.source.id);
+        final url = fresh?.links.firstOrNull;
+        if (current != null && index != null && url != null && url != current.url) {
+          _controller.updateSource(current.copyWith(url: url), index);
+        }
+      }
+      await _controller.play();
+    } catch (_) {
+      // 恢复失败交给上层退回列表
+    }
+  }
+
+  void _leaveToChannelList() {
+    if (_leaving || !mounted) return;
+    _leaving = true;
+    // 回到首页并落在「直播」tab，用户看到的就是频道列表
+    requestedHomeTab.value = 2;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    }
+  }
+
   @override
   void dispose() {
+    _controller.status.removeListener(_onPlayerStatus);
+    _controller.fatalError.removeListener(_onFatalError);
     _controller.index.removeListener(_rememberChannel);
+    _controller.index.removeListener(_resetRecoverState);
     _isShowControls.dispose();
     _controller.dispose();
     _subscription?.cancel();

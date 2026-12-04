@@ -18,13 +18,14 @@ const _perTryTimeout = Duration(seconds: 3);
 const _deadline = Duration(seconds: 30);
 
 /// 把 [sourcePath] 里的广告农场入口逐条解析，写到 [targetPath]。
-/// 未解析成功的条目保留原地址，不影响其余频道；返回解析成功条数。
-Future<int> resolveAdFarmSources({
+/// 未解析成功的条目保留原地址，不影响其余频道。
+/// [total] 为需要解析的入口数，[resolved] 为成功数；两者相等才算这次解析完整。
+Future<({int total, int resolved})> resolveAdFarmSources({
   required String sourcePath,
   required String targetPath,
 }) async {
   final src = File(sourcePath);
-  if (!src.existsSync()) return 0;
+  if (!src.existsSync()) return (total: 0, resolved: 0);
 
   final lines = await src.readAsLines();
   final pending = <int, String>{};
@@ -36,7 +37,7 @@ Future<int> resolveAdFarmSources({
   }
   if (pending.isEmpty) {
     if (sourcePath != targetPath) await File(targetPath).writeAsString('${lines.join('\n')}\n');
-    return 0;
+    return (total: 0, resolved: 0);
   }
 
   final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 4)));
@@ -52,7 +53,7 @@ Future<int> resolveAdFarmSources({
   );
 
   await File(targetPath).writeAsString('${lines.join('\n')}\n');
-  return resolved;
+  return (total: pending.length, resolved: resolved);
 }
 
 Future<String?> _resolveOne(String url, Dio dio) async {

@@ -38,8 +38,9 @@ void main() async {
     // 等首帧后再探测预置源，避免在 Activity 尚未就绪时触发权限页；
     // 同时尝试直达上次播放的频道
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(ensureDefaultPlaylist());
-      unawaited(_resumeLastLiveChannel(userConfig));
+      // 先把源解析/同步做完，再决定是否直达上次的频道：
+      // 两条流程并发时，直达会拿到上一次的旧 token 地址，开播即 403。
+      unawaited(_startup(userConfig));
     });
     WidgetsBinding.instance.addObserver(_PlaylistRefreshOnResume());
     Provider.debugCheckInvalidValueType = null;
@@ -75,12 +76,25 @@ class _PlaylistRefreshOnResume with WidgetsBindingObserver {
   }
 }
 
+/// 启动流程：先让预置源完成「解析广告农场 → 同步播放列表」，再直达上次播放的频道。
+/// 源没准备好（无网络 / 缺权限 / 首次授权页）时不直达，停在首页等用户手动进入。
+Future<void> _startup(UserConfig config) async {
+  bool ready;
+  try {
+    ready = await ensureDefaultPlaylist().timeout(const Duration(seconds: 25), onTimeout: () => false);
+  } catch (_) {
+    ready = false;
+  }
+  if (!ready) return;
+  await _resumeLastLiveChannel(config);
+}
+
 /// 启动直达：上次看过直播就直接进播放页，失败则正常停在首页
 Future<void> _resumeLastLiveChannel(UserConfig config) async {
   final playlistId = config.lastLivePlaylistId;
   if (playlistId == null) return;
   try {
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
     final channels = await Api.playlistChannelsQueryById(playlistId);
     if (channels.isEmpty) return;
     final index = channels.indexWhere((item) => item.id == config.lastLiveChannelId);
