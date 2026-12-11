@@ -4,14 +4,19 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 /// 央视源站是一个「广告农场」：
-///   入口 `http://74.91.26.218:82/live/cctvNhd.m3u8` 会 301 到随机后端，
-///   路径 `/applive/*`（102、yss、mkt…）放的是保健品广告循环，
-///   只有 `/live/cctv*` 才是真实频道。
+///   旧入口 `http://74.91.26.218:82/live/cctvNhd.m3u8`（2026-12 已下线）、
+///   新入口 `http://47.97.252.137:81/appadhw/cctv13.m3u8?app=zjstream2`
+///   会 302 到带 token 的后端，路径分两类：
+///     `/applive/102|yss|mkt|byt` 之类 → 保健品广告循环；
+///     `/live/cctv*` 或 `/applive/cctv<数字>` → 真实频道。
 /// 所以每次启动时把入口解析成真实后端的带 token 地址（token 与出口 IP 绑定，可用数小时）。
-const adFarmHosts = {'74.91.26.218'};
+const adFarmHosts = {'74.91.26.218', '47.97.252.137'};
 
-/// 真实频道路径前缀；广告后端是 `/applive/`。
-const _acceptPathPrefix = '/live/';
+/// 真实频道：旧后端是 `/live/…`，新后端是 `/applive/cctv13.m3u8` 这类带 cctv 数字的名字。
+bool _isRealChannelPath(String path) {
+  if (path.startsWith('/live/')) return true;
+  return RegExp(r'^/applive/cctv\d').hasMatch(path);
+}
 
 const _attempts = 10;
 const _perTryTimeout = Duration(seconds: 3);
@@ -74,7 +79,7 @@ Future<String?> _resolveOne(String url, Dio dio) async {
         ),
       );
       final real = res.realUri;
-      if (real.path.startsWith(_acceptPathPrefix) && !real.path.contains('applive')) {
+      if (_isRealChannelPath(real.path)) {
         return real.toString();
       }
     } catch (_) {

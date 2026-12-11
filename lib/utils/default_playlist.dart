@@ -68,6 +68,7 @@ Future<bool> refreshLiveSourceNow() async {
 /// 电视刚开机时 Wi-Fi 可能还没连上，这里做几轮退避重试，
 /// 否则会把上一次的旧 token 当成新地址写回，播放时就 403。
 Future<bool> _prepareLiveSource() async {
+  var wrote = false;
   for (var attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) await Future<void>.delayed(Duration(seconds: attempt * 2));
     try {
@@ -78,12 +79,14 @@ Future<bool> _prepareLiveSource() async {
       final raw = rawPlaylistPath(_playlistPath);
       if (!File(raw).existsSync()) return false;
       final result = await resolveAdFarmSources(sourcePath: raw, targetPath: _playlistPath);
+      // 只要列表已写盘就算就绪：个别频道入口失效能解析不了，但不应该拖住开机直达。
+      wrote = true;
       if (result.total == 0 || result.resolved == result.total) return true;
     } catch (_) {
       // 权限缺失或写盘失败时沿用现有文件
     }
   }
-  return false;
+  return wrote;
 }
 
 /// 真实频道地址带 token（与出口 IP 绑定），长时间挂后台后可能失效；
