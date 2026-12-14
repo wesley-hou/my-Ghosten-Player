@@ -47,15 +47,26 @@ Future<({int total, int resolved})> resolveAdFarmSources({
 
   final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 4)));
   var resolved = 0;
+  final failed = <int>[];
   await Future.wait(
     pending.entries.map((entry) async {
       final url = await _resolveOne(entry.value, dio).timeout(_deadline, onTimeout: () => null);
       if (url != null) {
         lines[entry.key] = url;
         resolved++;
+      } else {
+        failed.add(entry.key);
       }
     }),
   );
+
+  // 解析失败的农场入口绝不能留在结果里：播放器直接播入口会被 302 到广告循环。
+  // 整条频道（#EXTINF + URL）一起删掉，下次启动还会从 .src.m3u 重试。
+  final failedDesc = [...failed]..sort((a, b) => b.compareTo(a));
+  for (final index in failedDesc) {
+    final start = index > 0 && lines[index - 1].startsWith('#EXTINF') ? index - 1 : index;
+    lines.removeRange(start, index + 1);
+  }
 
   await File(targetPath).writeAsString('${lines.join('\n')}\n');
   return (total: pending.length, resolved: resolved);
