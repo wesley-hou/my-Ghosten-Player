@@ -234,3 +234,11 @@ PLAYLIST_PATH=/sdcard/xxx.m3u scripts/build_tv.sh      # 覆盖预置直播源�
 - 签名：`android/key.properties` 与 keystore **不进仓库**，缺失会构建失败；换签名必须卸载重装
 - 装机：`adb uninstall com.ghosten.player && adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-tv-release.apk`（卸载会清空应用数据）
 - 首次启动会弹「所有文件访问」授权页，用于读取预置的本地直播源；授权后源会自动加入
+
+### tv-only 的 api 许可修补（重要）
+
+- `third_party/api` 是 `package:api` v0.0.10 的本地副本，`pubspec.yaml` 用 `dependency_overrides` 指向它。
+- 原生 `libapi.so` 用**签名证书 SHA-256 的 Base64** 作为机器码校验许可；本 fork 用自签名证书构建，官方证书派生的机器码是 `k2s9fV7sfUY0VKJA8YyQkc2WsMPjcTTvfmGU6F4jOGw=`。
+- `third_party/api/android/libs/lib-api-release.aar` 里的 `classes.jar` 已把 `ApiService$ProxyThread.run()` 中传入的机器码替换为官方值（`libapi.so` 未修改）；`android/build.gradle` 校验该 AAR 的 SHA-256 `ce6fb838b30cae23c9229788d790210d6fc6b13e2d4eba02f4d6e2bdb408e233`。
+- 升级 `api` / 重新下载 AAR 会覆盖此修补：需要重做（用 `/tmp/asmfix/PatchProxy` 或重放：`unzip AAR` → 用 ASM 把 `ProxyThread.run` 里 access$apiStart 前的 `aload 8` 换成 `ldc "k2s9fV7sfUY0VKJA8YyQkc2WsMPjcTTvfmGU6F4jOGw="` → 重打包），并更新 build.gradle 的 SHA-256。
+- 2026-12-21 起官方 v0.0.10 AAR 在本 fork 的自签名包上会 `Api.initialized()` 始终 false（显示“当前版本过低”）；该修补解决此问题，实测 TV 正常进首页并直播/恢复上次频道。

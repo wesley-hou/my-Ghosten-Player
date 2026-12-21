@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:scaled_app/scaled_app.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 
 import 'const.dart';
 import 'l10n/app_localizations.dart';
@@ -21,37 +20,85 @@ import 'utils/default_playlist.dart';
 
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized(scaleFactor: (deviceSize) => deviceSize.width / 960);
-  final initialized = await Api.initialized();
-  if (initialized ?? false) {
-    if (kIsWeb) {
-      BrowserContextMenu.disableContextMenu();
-    } else {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      HttpOverrides.global = MyHttpOverrides();
+  runApp(const _InitSplash());
+  await _bootstrap();
+}
+
+/// 原生 ApiService 的端口在绑定后才由后台线程准备，Dart 侧可能先拿到 null。
+/// 轮询等待初始化完成，避免误判成“版本过低”。
+Future<bool> _waitForApiInitialized() async {
+  final deadline = DateTime.now().add(const Duration(seconds: 20));
+  do {
+    try {
+      final v = await Api.initialized();
+      if (v ?? false) return true;
+    } catch (_) {
     }
-    final userConfig = await UserConfig.init();
-    final shortcutTV = await ShortcutTV.init();
-    // 等首帧后再探测预置源，避免在 Activity 尚未就绪时触发权限页；
-    // 同时尝试直达上次播放的频道
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // 先把源解析/同步做完，再决定是否直达上次的频道：
-      // 两条流程并发时，直达会拿到上一次的旧 token 地址，开播即 403。
-      unawaited(_startup(userConfig));
-    });
-    WidgetsBinding.instance.addObserver(_PlaylistRefreshOnResume());
-    Provider.debugCheckInvalidValueType = null;
-    runApp(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider(create: (_) => userConfig),
-          ChangeNotifierProvider(create: (_) => shortcutTV),
-        ],
-        child: const MainApp(),
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  } while (DateTime.now().isBefore(deadline));
+  return false;
+}
+
+Future<void> _bootstrap() async {
+  final initialized = await _waitForApiInitialized();
+  if (!initialized) return;
+  if (kIsWeb) {
+    BrowserContextMenu.disableContextMenu();
+  } else {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    HttpOverrides.global = MyHttpOverrides();
+  }
+  final userConfig = await UserConfig.init();
+  final shortcutTV = await ShortcutTV.init();
+  // 等首帧后再探测预置源，避免在 Activity 尚未就绪时触发权限页；
+  // 同时尝试直达上次播放的频道
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    // 先把源解析/同步做完，再决定是否直达上次的频道：
+    // 两条流程并发时，直达会拿到上一次的旧 token 地址，开播即 403。
+    unawaited(_startup(userConfig));
+  });
+  WidgetsBinding.instance.addObserver(_PlaylistRefreshOnResume());
+  Provider.debugCheckInvalidValueType = null;
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => userConfig),
+        ChangeNotifierProvider(create: (_) => shortcutTV),
+      ],
+      child: const MainApp(),
+    ),
+  );
+}
+
+class _InitSplash extends StatelessWidget {
+  const _InitSplash();
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: tvTheme,
+      darkTheme: tvDarkTheme,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [
+              const CircularProgressIndicator(),
+              const Text('正在初始化…', style: TextStyle(fontSize: 24)),
+              FilledButton(
+                onPressed: () => unawaited(_bootstrap()),
+                child: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
-  } else {
-    runApp(const UpdateToLatest());
   }
 }
 
@@ -149,47 +196,6 @@ class MainApp extends StatelessWidget {
           child: MediaQuery(data: MediaQuery.of(context).scale(), child: widget!),
         );
       },
-    );
-  }
-}
-
-class UpdateToLatest extends StatelessWidget {
-  const UpdateToLatest({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: tvTheme,
-      darkTheme: tvDarkTheme,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
-        appBar: AppBar(backgroundColor: Colors.transparent),
-        extendBodyBehindAppBar: true,
-        body: Center(
-          child: Builder(
-            builder: (context) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 10,
-                children: [
-                  Text(AppLocalizations.of(context)!.versionDeprecatedTip, textAlign: TextAlign.center),
-                  FilledButton.tonal(
-                    onPressed: () {
-                      launchUrlString(
-                        'https://github.com/$repoAuthor/$repoName',
-                        browserConfiguration: const BrowserConfiguration(showTitle: true),
-                      );
-                    },
-                    child: Text(AppLocalizations.of(context)!.updateNow),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
     );
   }
 }

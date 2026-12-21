@@ -12,11 +12,9 @@ packages:
   api:
     dependency: "direct main"
     description:
-      path: api
-      ref: "v0.0.10"
-      resolved-ref: "91a207c87070efb6437a2e2561b29f8c79df184d"
-      url: "https://github.com/GhostenEditor/Ghosten-Player-flutter-packages.git"
-    source: git
+      path: "third_party/api"
+      relative: true
+    source: path
     version: "0.0.0"
   args:
     dependency: transitive
