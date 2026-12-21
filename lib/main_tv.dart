@@ -14,13 +14,10 @@ import 'l10n/app_localizations.dart';
 import 'models/models.dart';
 import 'pages_tv/home.dart';
 import 'pages_tv/player/live_player.dart';
-import 'pages_tv/settings/settings_update.dart';
 import 'providers/shortcut_tv.dart';
 import 'providers/user_config.dart';
 import 'theme.dart';
-import 'utils/check_update.dart';
 import 'utils/default_playlist.dart';
-import 'utils/utils.dart';
 
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized(scaleFactor: (deviceSize) => deviceSize.width / 960);
@@ -44,14 +41,6 @@ void main() async {
     });
     WidgetsBinding.instance.addObserver(_PlaylistRefreshOnResume());
     Provider.debugCheckInvalidValueType = null;
-    if (userConfig.shouldCheckUpdate()) {
-      Future.microtask(() async {
-        final data = await checkUpdate(userConfig.updatePrerelease);
-        if (data != null) {
-          navigateTo(navigatorKey.currentContext!, const SettingsUpdate());
-        }
-      });
-    }
     runApp(
       MultiProvider(
         providers: [

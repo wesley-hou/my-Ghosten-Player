@@ -1,47 +1,4 @@
-import 'dart:io';
-
 import 'package:collection/collection.dart';
-import 'package:dio/dio.dart';
-import 'package:flutter/services.dart';
-
-import '../const.dart';
-import '../platform_api.dart';
-
-final currentVersion = Version.fromString(appVersion);
-
-Future<UpdateData?> checkUpdate(bool prerelease) async {
-  if (!Platform.isAndroid) {
-    return null;
-  }
-  final res = await Dio(BaseOptions(connectTimeout: const Duration(seconds: 30))).get(updateUrl);
-  final Iterable<UpdateResp> data = (res.data as List<dynamic>)
-      .cast<Map<String, dynamic>>()
-      .map(UpdateResp.fromJson)
-      .where((el) => prerelease || !el.prerelease);
-
-  final latest = data.first;
-  final suffix = switch (appFlavor) {
-    'tv' => '-tv',
-    _ => '',
-  };
-  final arch = await PlatformApi.arch();
-  final UpdateRespAsset? item =
-      latest.assets.firstWhereOrNull((item) => item.name == 'app-$arch$suffix-release.apk') ??
-      latest.assets.firstWhereOrNull((item) => item.name.endsWith('-$arch$suffix.apk'));
-  if (item?.url != null && currentVersion < latest.version) {
-    return UpdateData(
-      url: item!.url,
-      version: latest.version,
-      comment: data
-          .where((el) => el.version > currentVersion)
-          .map((el) => '## v${el.version}\n${el.comment}')
-          .join('\n'),
-      createAt: latest.createAt,
-    );
-  } else {
-    return null;
-  }
-}
 
 class Version {
   const Version(this.major, this.minor, this.patch, {this.alpha, this.beta});
@@ -121,15 +78,6 @@ class Version {
   bool operator <(Version other) {
     return toDouble() < other.toDouble();
   }
-}
-
-class UpdateData {
-  const UpdateData({required this.url, required this.version, required this.comment, this.createAt});
-
-  final DateTime? createAt;
-  final Version version;
-  final String comment;
-  final String url;
 }
 
 class UpdateResp {
